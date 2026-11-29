@@ -70,11 +70,28 @@ public final class LicenseGuard {
         return status().allowed();
     }
 
-    /** Copies the device id (with a short message) and opens the developer's LINE. */
+    /** Copies the device id, then shows this brand's contact QR if it has one, else opens the LINE link. */
     public void contactDeveloper() {
         String msg = "ขอซื้อคีย์ " + com.james.usbshare.Brand.NAME + " (คอม)\nรหัสเครื่อง: " + deviceId();
         Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(msg), null);
         app.log("คัดลอกรหัสเครื่องแล้ว (" + deviceId() + ") — วางในแชท LINE ได้เลย");
+        java.net.URL qr = getClass().getResource("/contact.png");
+        if (qr != null) {
+            javax.swing.ImageIcon raw = new javax.swing.ImageIcon(qr);
+            java.awt.Image scaled = raw.getImage().getScaledInstance(300, 300, java.awt.Image.SCALE_SMOOTH);
+            JPanel p = new JPanel(new BorderLayout(10, 10));
+            p.setBorder(new EmptyBorder(8, 8, 8, 8));
+            p.add(new JLabel("<html>สแกน QR เพิ่มเพื่อนใน LINE เพื่อซื้อคีย์ / ติดต่อผู้พัฒนา<br>"
+                    + "รหัสเครื่องนี้ (คัดลอกให้แล้ว): <b>" + deviceId() + "</b></html>"), BorderLayout.NORTH);
+            JLabel pic = new JLabel(new javax.swing.ImageIcon(scaled));
+            pic.setHorizontalAlignment(JLabel.CENTER);
+            p.add(pic, BorderLayout.CENTER);
+            JButton copy = new JButton("คัดลอกรหัสเครื่องอีกครั้ง");
+            copy.addActionListener(e -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(deviceId()), null));
+            p.add(copy, BorderLayout.SOUTH);
+            JOptionPane.showMessageDialog(app.frame, p, "ซื้อคีย์ / ติดต่อผู้พัฒนา", JOptionPane.PLAIN_MESSAGE);
+            return;
+        }
         app.openUrl(License.CONTACT_URL);
     }
 

@@ -115,4 +115,12 @@ header.save(root / "desktop/resources/wordmark.png")
 square(512, bg, 0.86).save(root / "desktop/resources/logo.png")
 square(256, bg, 0.86).save(root / "desktop/icon.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 
+# per-brand contact QR (e.g. a LINE add-friend code): bundled only for brands that provide one
+contact = bdir / "contact.png"
+dstc = root / "desktop/resources/contact.png"
+if contact.exists():
+    Image.open(contact).convert("RGBA").save(dstc)
+elif dstc.exists():
+    dstc.unlink()
+
 print(props["file"])
