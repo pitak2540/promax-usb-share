@@ -145,7 +145,19 @@ public final class UsbipCli {
             Result e = runElevated(a.toArray(new String[0]));
             return new Result(e.exit, r.output + "\n→ ลองใหม่แบบ Administrator: " + (e.ok() ? "สำเร็จ" : "ไม่สำเร็จ (" + e.exit + ")"));
         }
+        if (!r.ok() && driverNotReady(r)) {
+            return new Result(r.exit, "ไดรเวอร์ usbip-win2 ยังไม่พร้อม (" + r.output.trim() + ")\n"
+                    + "วิธีแก้: 1) ติดตั้งด้วยไฟล์ Setup.exe และติ๊กไดรเวอร์ \"usbip-win2\"  "
+                    + "2) รีสตาร์ทเครื่อง 1 ครั้ง (ไดรเวอร์จะโหลดหลังรีสตาร์ท)  3) เปิดโปรแกรมแล้วลองใหม่");
+        }
         return r;
+    }
+
+    /** usbip-win2 reports this when its VHCI driver is not installed or not loaded yet (needs a restart). */
+    private static boolean driverNotReady(Result r) {
+        String o = r.output.toLowerCase();
+        return o.contains("vhci device not found") || o.contains("driver not installed")
+                || o.contains("no such device") || o.contains("vhci");
     }
 
     public Result detach(int port) {
