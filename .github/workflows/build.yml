@@ -76,30 +76,35 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          OBFUSCATE: '0'   # '1' = obfuscate with ProGuard; '0' = plain build (far fewer antivirus false positives)
+          APPVER: 1.0.${{ github.run_number }}
         run: |
           $src = Get-ChildItem -Recurse -Filter *.java common/src, desktop/src | ForEach-Object { $_.FullName }
           New-Item -ItemType Directory -Force classes, jar, dist | Out-Null
           javac --release 17 -encoding UTF-8 -d classes $src
           if ($LASTEXITCODE -ne 0) { exit 1 }
           jar --create --file jar/app.jar --main-class com.james.usbshare.desktop.App -C classes . -C desktop/resources .
-          # obfuscate with ProGuard
-          gh release download -R Guardsquare/proguard --pattern "proguard-*.zip" -D pgdl --clobber
-          $pz = Get-ChildItem pgdl -Filter "proguard-*.zip" | Where-Object { $_.Name -notmatch 'gradle|ant' } | Select-Object -First 1
-          Expand-Archive $pz.FullName pg -Force
-          $pgjar = Get-ChildItem -Recurse pg -Filter proguard.jar | Select-Object -First 1
-          Write-Host "::notice title=PROGUARD::using $($pz.Name) / $($pgjar.FullName)"
-          $pgout = & java -jar $pgjar.FullName "@desktop/proguard.pro" 2>&1
-          $pgcode = $LASTEXITCODE
-          $pgout | Select-Object -Last 30 | ForEach-Object { Write-Host $_ }
-          if ($pgcode -ne 0) {
-            $pgout | Where-Object { $_ -match 'Error|error|Exception|Warning' } | Select-Object -First 8 | ForEach-Object { Write-Host "::error title=PROGUARD::$_" }
-            exit 1
+          if ($env:OBFUSCATE -eq '1') {
+            gh release download -R Guardsquare/proguard --pattern "proguard-*.zip" -D pgdl --clobber
+            $pz = Get-ChildItem pgdl -Filter "proguard-*.zip" | Where-Object { $_.Name -notmatch 'gradle|ant' } | Select-Object -First 1
+            Expand-Archive $pz.FullName pg -Force
+            $pgjar = Get-ChildItem -Recurse pg -Filter proguard.jar | Select-Object -First 1
+            Write-Host "::notice title=PROGUARD::using $($pz.Name) / $($pgjar.FullName)"
+            $pgout = & java -jar $pgjar.FullName "@desktop/proguard.pro" 2>&1
+            $pgcode = $LASTEXITCODE
+            $pgout | Select-Object -Last 30 | ForEach-Object { Write-Host $_ }
+            if ($pgcode -ne 0) {
+              $pgout | Where-Object { $_ -match 'Error|error|Exception|Warning' } | Select-Object -First 8 | ForEach-Object { Write-Host "::error title=PROGUARD::$_" }
+              exit 1
+            }
+            Move-Item -Force jar/app-obf.jar jar/app.jar
+            Write-Host "::notice title=PROGUARD::Windows program obfuscated with $($pz.Name)"
+          } else {
+            Write-Host "::notice title=PROGUARD::disabled — plain (unobfuscated) build to avoid antivirus false positives"
           }
-          Move-Item -Force jar/app-obf.jar jar/app.jar
-          Write-Host "::notice title=PROGUARD::Windows program obfuscated with $($pz.Name)"
           jpackage --type app-image --name $env:FILE --input jar --main-jar app.jar `
             --main-class com.james.usbshare.desktop.App --icon desktop/icon.ico `
-            --app-version 1.0.0 --vendor $env:FILE --description $env:FILE `
+            --app-version $env:APPVER --vendor "Tune by MAXS" --description "$env:FILE USB Share" --copyright "Tune by MAXS" `
             --add-modules java.base,java.desktop,java.logging,java.prefs,jdk.crypto.ec,jdk.crypto.cryptoki --java-options "-Dfile.encoding=UTF-8" --dest dist
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $p = Start-Process -FilePath "dist\$env:FILE\$env:FILE.exe" -ArgumentList '--selftest-relay' -Wait -PassThru
@@ -109,7 +114,7 @@ jobs:
           # receive-only CHILD app-image (same jar, launched with -Dusbshare.child=true)
           jpackage --type app-image --name "$env:FILE-Child" --input jar --main-jar app.jar `
             --main-class com.james.usbshare.desktop.App --icon desktop/icon.ico `
-            --app-version 1.0.0 --vendor $env:FILE --description "$env:FILE Child" `
+            --app-version $env:APPVER --vendor "Tune by MAXS" --description "$env:FILE Child" --copyright "Tune by MAXS" `
             --add-modules java.base,java.desktop,java.logging,java.prefs,jdk.crypto.ec,jdk.crypto.cryptoki --java-options "-Dfile.encoding=UTF-8" --java-options "-Dusbshare.child=true" --dest dist
           if ($LASTEXITCODE -ne 0) { exit 1 }
           # owner-only key generator (no private key inside: it is loaded from a file at run time)
@@ -120,7 +125,7 @@ jobs:
           jar --create --file kjar/keygen.jar --main-class com.james.usbshare.keygen.KeygenApp -C kclasses .
           jpackage --type app-image --name "$env:FILE-LicenseGen" --input kjar --main-jar keygen.jar `
             --main-class com.james.usbshare.keygen.KeygenApp --icon desktop/icon.ico `
-            --app-version 1.0.0 --vendor $env:FILE --description "$env:FILE-LicenseGen" `
+            --app-version $env:APPVER --vendor "Tune by MAXS" --description "$env:FILE-LicenseGen" --copyright "Tune by MAXS" `
             --add-modules java.base,java.desktop,java.logging,java.prefs,jdk.crypto.ec --java-options "-Dfile.encoding=UTF-8" --dest kdist
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Compress-Archive -Path "kdist/$env:FILE-LicenseGen" -DestinationPath "$env:FILE-LicenseGen-Windows.zip"
